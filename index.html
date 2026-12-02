@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gerador Otimizado Mega-Sena — Foco em Quadra</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">4+</div>
+        <div>
+          <h1>Mega-Sena Quadra Max</h1>
+          <p class="subtitle">Desdobramento inteligente para bolões: maximize suas chances de acertar a Quadra sem gastar mais</p>
+        </div>
+      </div>
+      <div class="header-pill" id="header-baseline-pill">
+        Referência do grupo: 1 aposta de <span id="header-ref-n">8</span> nº = <strong id="header-baseline-price">R$ 168,00</strong>
+      </div>
+    </div>
+  </header>
+
+  <nav class="quick-nav no-print" aria-label="Navegação rápida entre seções">
+    <div class="container quick-nav-inner">
+      <a href="#config-section" class="quick-nav-link">1–2. Configurar</a>
+      <a href="#analytics-section" class="quick-nav-link">3. Análise</a>
+      <a href="#games-section" class="quick-nav-link">4. Jogos <span class="nav-count" id="nav-games-count">28</span></a>
+      <a href="#sim-section" class="quick-nav-link">5. Simulação</a>
+    </div>
+  </nav>
+
+  <main class="container main-layout">
+    <!-- Dismissible initial example banner -->
+    <div class="example-banner no-print" id="example-banner" role="status">
+      <div class="example-banner-text">
+        <strong>Exemplo carregado:</strong> 12 dezenas desdobradas em 28 jogos de 6 números (mesmo valor de 1 aposta de <span id="banner-ref-n">8</span> números: <span id="banner-price">R$ 168,00</span>). Altere a estratégia ou as dezenas abaixo e clique em <em>Gerar Jogos Otimizados</em>.
+      </div>
+      <button type="button" class="btn-icon" id="dismiss-banner-btn" aria-label="Fechar aviso">✕</button>
+    </div>
+
+    <div class="top-grid" id="top-grid">
+      <!-- Bloco 1: Configuração e Estratégia (sempre visível) -->
+      <section class="card config-card" id="config-section" aria-labelledby="config-title">
+        <div class="card-header">
+          <div>
+            <h2 id="config-title">1. Estratégia e Configuração do Bolão</h2>
+            <p class="card-desc">Escolha a estratégia, o tamanho dos jogos e a divisão entre participantes.</p>
+          </div>
+          <span class="count-badge hidden" id="mode-all60-badge">Modo 60 dezenas • Volante oculto</span>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="mode-select">Estratégia de geração</label>
+          <select id="mode-select" class="input-control">
+            <optgroup label="Por orçamento ou quantidade de jogos">
+              <option value="maxQuadra">Maximizar Quadra (por nº de jogos)</option>
+              <option value="budgetMode">Orçamento do Bolão (R$) — Dispersão Máxima</option>
+              <option value="maxDispersion">Dispersão Máxima (mín. duplas, triplas e quadras)</option>
+              <option value="refBudgetAll60">Valor da referência nos 60 nº (0 ou 1 rep.)</option>
+            </optgroup>
+            <optgroup label="Por repetições ou dezenas fixas">
+              <option value="maxRepBlocks">Cobertura por blocos de repetições (0 a R rep./jogo)</option>
+              <option value="fixedAnchors">Dezenas Fixas (Âncoras) + Rotação sem Repetição</option>
+            </optgroup>
+            <optgroup label="Fechamento garantido (100%)">
+              <option value="cover4if6">Fechamento 4 se 6 (garante Quadra se acertar os 6)</option>
+              <option value="cover4if4">Fechamento 4 se 4 (garante Quadra se acertar 4)</option>
+            </optgroup>
+          </select>
+          <p class="field-hint" id="mode-description">
+            Distribui seus números em exatamente N jogos para cobrir o maior número possível de combinações de 4 dezenas.
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="ref-numbers-select">Aposta de referência (7 a 20 nº)</label>
+          <select id="ref-numbers-select" class="input-control"></select>
+          <p class="field-hint">Define o volante múltiplo usado como comparação de custo e chances.</p>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label">Números por jogo</label>
+          <div class="segmented" role="group" aria-label="Quantidade de números por jogo">
+            <button type="button" class="seg-btn active" data-k="6" id="btn-k-6">
+              6 números <span class="seg-price" id="price-k6-label">(R$ 6,00)</span>
+            </button>
+            <button type="button" class="seg-btn" data-k="7" id="btn-k-7">
+              7 números <span class="seg-price" id="price-k7-label">(R$ 42,00)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mode-specific: Orçamento do Bolão (R$) -->
+        <div class="form-group hidden" id="budget-group">
+          <label class="field-label" for="budget-input">Orçamento total do bolão (R$)</label>
+          <input type="number" id="budget-input" class="input-control" min="6" step="6" value="168" />
+          <div class="prize-presets">
+            <button type="button" class="btn btn-secondary btn-sm" data-budget="60">R$ 60</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-budget="120">R$ 120</button>
+            <button type="button" class="btn btn-secondary btn-sm active" data-budget="168">R$ 168</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-budget="300">R$ 300</button>
+          </div>
+          <label class="checkbox-row" style="margin-top: 8px;">
+            <input type="checkbox" id="budget-all60-chk" checked />
+            <span>Usar todos os <strong>60 números</strong> (oculta o volante para máxima dispersão)</span>
+          </label>
+          <p class="field-hint" id="budget-hint"></p>
+        </div>
+
+        <!-- Mode-specific: Dispersão Máxima -->
+        <div class="form-group hidden" id="dispersion-group">
+          <label class="checkbox-row">
+            <input type="checkbox" id="dispersion-all60-chk" checked />
+            <span>Usar todos os <strong>60 números</strong> (oculta o volante para atingir o teto máximo de probabilidade)</span>
+          </label>
+          <p class="field-hint" id="dispersion-hint"></p>
+        </div>
+
+        <!-- Mode-specific: Dezenas Fixas -->
+        <div class="form-group hidden" id="fixed-anchors-group">
+          <label class="field-label">Escolha de 1 a 3 dezenas fixas (âncoras)</label>
+          <div class="anchor-chips" id="anchor-chips"></div>
+          <p class="field-hint" id="fixed-anchors-hint"></p>
+        </div>
+
+        <!-- Mode-specific: Quantidade de jogos -->
+        <div class="form-group" id="num-games-group">
+          <div class="label-row">
+            <label class="field-label" for="num-games-input">Quantidade de jogos</label>
+            <button type="button" class="btn-link" id="match-8-btn">
+              Igualar 1 aposta de <span id="match-ref-n">8</span> nº (<span id="match-8-price">R$ 168,00</span>)
+            </button>
+          </div>
+          <div class="range-row">
+            <input type="range" id="num-games-range" min="1" max="100" value="28" />
+            <input type="number" id="num-games-input" class="input-control num-input" min="1" max="500" value="28" />
+          </div>
+          <p class="field-hint" id="games-cap-hint"></p>
+        </div>
+
+        <!-- Mode-specific: Blocos de repetições -->
+        <div class="form-group hidden" id="max-rep-group">
+          <label class="field-label" for="max-rep-input">Máximo de quadras repetidas por jogo</label>
+          <div class="range-row">
+            <input type="range" id="max-rep-range" min="0" max="10" step="1" value="0" />
+            <input type="number" id="max-rep-input" class="input-control num-input" min="0" max="14" step="1" value="0" />
+          </div>
+          <div class="prize-presets">
+            <button type="button" class="btn btn-secondary btn-sm active" data-max-rep="0">0 rep. (100% inéditas)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-max-rep="1">Até 1 rep.</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-max-rep="2">Até 2 rep.</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-max-rep="3">Até 3 rep.</button>
+          </div>
+          <p class="field-hint" id="max-rep-hint"></p>
+        </div>
+
+        <!-- Mode-specific: Valor da referência nos 60 nº -->
+        <div class="form-group hidden" id="ref-all60-group">
+          <label class="field-label">Limite de repetição nos 60 números</label>
+          <div class="prize-presets">
+            <button type="button" class="btn btn-secondary btn-sm active" data-all60-rep="0">0 repetições (100% inéditas)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-all60-rep="1">Até 1 repetição/jogo</button>
+          </div>
+          <p class="field-hint" id="ref-all60-hint"></p>
+        </div>
+
+        <!-- Mode-specific: Fechamentos garantidos -->
+        <div class="form-group hidden" id="covering-info-box">
+          <div class="info-callout" id="covering-info-text"></div>
+        </div>
+
+        <div class="two-cols">
+          <div class="form-group">
+            <label class="field-label" for="people-input">Pessoas no bolão</label>
+            <input type="number" id="people-input" class="input-control" min="1" max="200" value="8" />
+          </div>
+          <div class="form-group">
+            <label class="field-label" for="unit-price-input">Aposta simples (R$)</label>
+            <input type="number" id="unit-price-input" class="input-control" min="1" step="0.5" value="6.00" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-row anti-rateio-box">
+            <input type="checkbox" id="anti-rateio-chk" />
+            <span><strong>Filtro Anti-Rateio:</strong> evita jogos concentrados em datas (01–31), sequências e padrões populares para reduzir divisão de prêmios</span>
+          </label>
+        </div>
+
+        <div class="cost-preview-bar" id="cost-preview-bar">
+          <div>
+            <span class="cost-label">Custo estimado</span>
+            <strong id="preview-total-cost">R$ 168,00</strong>
+          </div>
+          <div>
+            <span class="cost-label">Por pessoa</span>
+            <strong id="preview-per-person">R$ 21,00</strong>
+          </div>
+        </div>
+
+        <div class="status-alert hidden" id="config-warning" role="alert"></div>
+
+        <div class="cta-row">
+          <button type="button" class="btn btn-primary btn-lg" id="generate-btn">
+            Gerar Jogos Otimizados
+          </button>
+          <button type="button" class="btn btn-secondary btn-lg" id="reoptimize-btn" title="Executar outra rodada buscando uma cobertura ainda melhor">
+            Re-otimizar
+          </button>
+        </div>
+      </section>
+
+      <!-- Bloco 2: Volante (exibido apenas quando a estratégia usa dezenas escolhidas) -->
+      <section class="card volante-card" id="volante-card" aria-labelledby="volante-title">
+        <div class="card-header">
+          <div>
+            <h2 id="volante-title">2. Escolha suas dezenas</h2>
+            <p class="card-desc">Marque os números favoritos do grupo no volante (ou clique em <em>Escolha pra mim</em>).</p>
+          </div>
+          <span class="count-badge" id="selected-count-badge">12 selecionadas</span>
+        </div>
+
+        <div class="choose-for-me-bar">
+          <span class="choose-label">Escolha pra mim:</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="8">8</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="10">10</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="12">12</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="15">15</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-preset="18">18</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="clear-volante-btn">Limpar</button>
+        </div>
+
+        <div class="volante-grid" id="volante-grid" role="group" aria-label="Volante da Mega-Sena de 01 a 60"></div>
+
+        <div class="paste-row">
+          <label for="paste-numbers-input" class="sr-only">Colar dezenas</label>
+          <input
+            type="text"
+            id="paste-numbers-input"
+            class="input-control"
+            placeholder="Colar dezenas (ex: 03 07 12 18 22 27 33 38 42 47 53 58)"
+          />
+          <button type="button" class="btn btn-secondary" id="apply-paste-btn">Aplicar</button>
+        </div>
+        <p class="field-hint" id="selected-preview">Selecionadas: 03, 07, 12, 18, 22, 27, 33, 38, 42, 47, 53, 58</p>
+      </section>
+    </div>
+
+    <!-- Bloco 3: Análise e Comparação (enxuto: KPIs + Tabela de Combinações Únicas + Acordeões) -->
+    <section class="card analytics-card" id="analytics-section" aria-labelledby="analytics-title">
+      <div class="card-header">
+        <div>
+          <h2 id="analytics-title">3. Análise e Comparação vs 1 Aposta de 8 Números</h2>
+          <p class="card-desc" id="analytics-subtitle">Cobertura de combinações únicas nos 60 números e probabilidades reais de acerto.</p>
+        </div>
+        <span class="timing-badge" id="elapsed-badge">Otimizado em 0 ms</span>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Quadras Únicas Cobertas</div>
+          <div class="kpi-value" id="kpi-c4">—</div>
+          <div class="kpi-sub" id="kpi-c4-sub">
+            <span class="ratio-pill" id="kpi-c4-ratio">—</span> <span id="kpi-c4-ref-text">vs 70 da aposta de 8 nº</span>
+          </div>
+        </div>
+
+        <div class="kpi-card highlight">
+          <div class="kpi-label">Chance Real de Ganhar (Quadra+)</div>
+          <div class="kpi-value" id="kpi-odds-quadra">—</div>
+          <div class="kpi-sub" id="kpi-prob-sub">
+            <span class="ratio-pill" id="kpi-prob-ratio">—</span> <span id="kpi-prob-ref-text">vs 1 em 523 (8 nº)</span>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Custo &amp; Eficiência por R$</div>
+          <div class="kpi-value" id="kpi-cost">—</div>
+          <div class="kpi-sub" id="kpi-cost-sub">vs R$ 168,00 (8 nº)</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-label">Aproveitamento sem Repetição</div>
+          <div class="kpi-value" id="kpi-efficiency">—</div>
+          <div class="kpi-sub" id="kpi-sena-sub">Quadras repetidas: —</div>
+        </div>
+      </div>
+
+      <div class="strategy-extra-banner hidden" id="strategy-extra-banner"></div>
+
+      <div class="universe-panel">
+        <div class="section-subhead">
+          <h3>Cobertura de Combinações Únicas nos 60 Números</h3>
+          <span class="section-submeta" id="universe-quad-highlight">—</span>
+        </div>
+
+        <div class="prob-table-wrap">
+          <table class="prob-table">
+            <thead>
+              <tr>
+                <th>Faixa</th>
+                <th>Universo (60 nº)</th>
+                <th>Únicas (Seus Jogos)</th>
+                <th id="prob-ref-uniq-col">Únicas (Ref. 8 nº)</th>
+                <th>Chance Real (Seus Jogos)</th>
+                <th id="prob-ref-col">Chance Real (Ref. 8 nº)</th>
+                <th>Vantagem</th>
+              </tr>
+            </thead>
+            <tbody id="prob-unique-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details class="collapsible-panel" id="guarantees-details">
+        <summary>
+          <span>Garantias Condicionais (se 4, 5 ou 6 sorteados caírem entre suas dezenas)</span>
+          <span class="summary-meta" id="guarantees-summary-meta">—</span>
+        </summary>
+        <div class="collapsible-body">
+          <div class="guarantees-grid" style="margin-bottom: 0;">
+            <div class="guarantee-item">
+              <div class="guarantee-head">
+                <span>Se <strong>4 sorteados</strong> estiverem nos seus escolhidos</span>
+                <strong id="bar-p4-label">0%</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="bar-p4-fill" style="width: 0%"></div>
+              </div>
+              <div class="guarantee-foot" id="bar-p4-foot">0 de 0 quadras</div>
+            </div>
+
+            <div class="guarantee-item">
+              <div class="guarantee-head">
+                <span>Se <strong>5 sorteados</strong> estiverem nos seus escolhidos</span>
+                <strong id="bar-p5-label">0%</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="bar-p5-fill" style="width: 0%"></div>
+              </div>
+              <div class="guarantee-foot" id="bar-p5-foot">0 de 0 quinas</div>
+            </div>
+
+            <div class="guarantee-item">
+              <div class="guarantee-head">
+                <span>Se <strong>6 sorteados</strong> estiverem nos seus escolhidos</span>
+                <strong id="bar-p6-label">0%</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill gold" id="bar-p6-fill" style="width: 0%"></div>
+              </div>
+              <div class="guarantee-foot" id="bar-p6-foot">0 de 0 senas</div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <details class="collapsible-panel" id="balance-details">
+        <summary>
+          <span>Equilíbrio das Dezenas</span>
+          <span class="summary-meta" id="balance-summary">Aparições por número escolhido</span>
+        </summary>
+        <div class="collapsible-body">
+          <div class="balance-strip" id="balance-strip"></div>
+        </div>
+      </details>
+    </section>
+
+    <!-- Bloco 4: Jogos Gerados, Seleção de Blocos & Conferidor -->
+    <section class="card games-card" id="games-section" aria-labelledby="games-title">
+      <div class="card-header games-header">
+        <div>
+          <h2 id="games-title">4. Jogos Gerados <span class="games-count-pill" id="games-count-pill">28 jogos</span></h2>
+          <p class="card-desc" id="games-subtitle">Agrupados por número de repetições de quadras — marque quais blocos deseja apostar.</p>
+        </div>
+        <div class="export-actions no-print">
+          <button type="button" class="btn btn-primary btn-sm" id="copy-whatsapp-btn">Copiar Selecionados (WhatsApp)</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="download-txt-btn">Baixar TXT</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="download-csv-btn">Baixar CSV</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="print-btn">Imprimir Selecionados</button>
+        </div>
+      </div>
+
+      <!-- Barra de seleção combinada de blocos -->
+      <div class="block-selection-bar no-print" id="block-selection-bar">
+        <div class="block-selection-info" id="block-selection-info">
+          Todos os blocos selecionados • 28 jogos • R$ 168,00
+        </div>
+        <div class="block-selection-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="select-all-blocks-btn">Marcar todos</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="select-zero-rep-btn">Só 0 repetições</button>
+        </div>
+      </div>
+
+      <!-- Conferidor / Simulador de 1 sorteio -->
+      <div class="checker-box no-print">
+        <div class="checker-top">
+          <div>
+            <h3>Conferidor de Resultado</h3>
+            <p class="card-desc">Digite as 6 dezenas sorteadas ou simule um resultado para conferir os acertos nos seus jogos.</p>
+          </div>
+          <div class="checker-buttons">
+            <button type="button" class="btn btn-secondary btn-sm" id="sim-4-hits-btn">Simular 4 acertos nos meus</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="sim-random-btn">Simular sorteio aleatório</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="clear-draw-btn">Limpar</button>
+          </div>
+        </div>
+
+        <div class="checker-input-row">
+          <label for="draw-input" class="sr-only">Dezenas sorteadas</label>
+          <input
+            type="text"
+            id="draw-input"
+            class="input-control"
+            placeholder="Digite 6 dezenas sorteadas (ex: 03 12 22 38 47 58)"
+          />
+          <div class="checker-balls" id="checker-balls"></div>
+        </div>
+
+        <div class="checker-summary hidden" id="checker-summary" role="status"></div>
+      </div>
+
+      <div class="print-meta" id="print-meta"></div>
+      <div class="tickets-blocks" id="tickets-grid"></div>
+    </section>
+
+    <!-- Bloco 5: Simulação de Sorteios e Premiação (Arrecadação total deslocada para cá) -->
+    <section class="card sim-section-card no-print" id="sim-section" aria-labelledby="sim-section-title">
+      <div class="card-header">
+        <div>
+          <h2 id="sim-section-title">5. Simulação de Sorteios e Premiação</h2>
+          <p class="card-desc">Executa os mesmos sorteios aleatórios (6 de 60) simultaneamente nos seus jogos gerados e na aposta de referência, aplicando a regra Caixa (43,79% da arrecadação: 40% Sena, 10% Quina, 10% Quadra).</p>
+        </div>
+        <span class="timing-badge" id="sim-elapsed-badge">Simulado em 0 ms</span>
+      </div>
+
+      <div class="sim-top-controls">
+        <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 260px;">
+          <label class="field-label" for="revenue-input">Arrecadação total do concurso (R$)</label>
+          <input type="number" id="revenue-input" class="input-control" min="1000000" step="5000000" value="50000000" />
+          <div class="prize-presets">
+            <button type="button" class="btn btn-secondary btn-sm" data-revenue="20000000">R$ 20 Mi</button>
+            <button type="button" class="btn btn-secondary btn-sm active" data-revenue="50000000">R$ 50 Mi</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-revenue="100000000">R$ 100 Mi</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-revenue="500000000">R$ 500 Mi</button>
+          </div>
+          <p class="revenue-pool-preview" id="revenue-pool-preview">Premiação total (43,79%): <strong>R$ 21.895.000,00</strong></p>
+        </div>
+
+        <div class="sim-run-box">
+          <label class="field-label">Quantidade de concursos simulados</label>
+          <div class="sim-controls">
+            <div class="prize-presets sim-presets">
+              <button type="button" class="btn btn-secondary btn-sm" data-sim-contests="100">100 conc.</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-sim-contests="1000">1.000 conc.</button>
+              <button type="button" class="btn btn-secondary btn-sm active" data-sim-contests="10000">10.000 conc.</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-sim-contests="50000">50.000 conc.</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="run-sim-btn">Simular Novamente</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="prize-tiers-grid" style="margin-top: 14px;">
+        <div class="prize-tier-card gold">
+          <div class="tier-label">Sena (40% da premiação)</div>
+          <div class="tier-value" id="tier-sena-value">—</div>
+          <div class="tier-meta" id="tier-sena-meta">—</div>
+        </div>
+        <div class="prize-tier-card">
+          <div class="tier-label">Quina (10% da premiação)</div>
+          <div class="tier-value" id="tier-quina-value">—</div>
+          <div class="tier-meta" id="tier-quina-meta">—</div>
+        </div>
+        <div class="prize-tier-card">
+          <div class="tier-label">Quadra (10% da premiação)</div>
+          <div class="tier-value" id="tier-quadra-value">—</div>
+          <div class="tier-meta" id="tier-quadra-meta">—</div>
+        </div>
+      </div>
+
+      <div class="sim-verdict" id="sim-verdict" style="margin-top: 14px;">—</div>
+
+      <div class="sim-compare-grid" style="margin-top: 14px;">
+        <div class="sim-card gen">
+          <div class="sim-card-head">
+            <strong id="sim-gen-title">Seus Jogos Gerados</strong>
+          </div>
+          <div class="sim-metrics-list" id="sim-gen-metrics"></div>
+        </div>
+
+        <div class="sim-card ref">
+          <div class="sim-card-head">
+            <strong id="sim-ref-title">Aposta Única de 8 Números</strong>
+            <span class="timing-badge" id="sim-contests-badge">10.000 sorteios</span>
+          </div>
+          <div class="sim-metrics-list" id="sim-ref-metrics"></div>
+        </div>
+      </div>
+
+      <div class="sena-combo-box" id="sena-combo-box" style="margin-top: 14px;"></div>
+    </section>
+  </main>
+
+  <script src="optimizer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

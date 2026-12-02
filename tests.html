@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Running Tests...</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 960px;
+      margin: 28px auto;
+      padding: 0 18px;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.35rem; }
+    #summary {
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-weight: 700;
+      margin-bottom: 16px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+    }
+    #summary.pass { background: #ecfdf5; border-color: #10b981; color: #046c4e; }
+    #summary.fail { background: #fef2f2; border-color: #ef4444; color: #b91c1c; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid #e2e8f0;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+      font-size: 0.9rem;
+    }
+    th { background: #f1f5f9; font-weight: 700; }
+    .status-pass { color: #046c4e; font-weight: 700; }
+    .status-fail { color: #b91c1c; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h1>Mega-Sena Optimizer — Automated Verification Suite</h1>
+  <div id="summary">Running tests...</div>
+  <div id="results"></div>
+
+  <script src="optimizer.js"></script>
+  <script>
+    (function () {
+      var Opt = window.MegaSenaOptimizer;
+      var tests = [];
+
+      function assert(cond, msg) {
+        if (!cond) throw new Error(msg || 'Assertion failed');
+      }
+
+      function validateTickets(tickets, v, k) {
+        var seen = new Set();
+        for (var i = 0; i < tickets.length; i++) {
+          var t = tickets[i];
+          assert(t.length === k, 'Ticket length expected ' + k + ', got ' + t.length);
+          for (var j = 0; j < k; j++) {
+            assert(Number.isInteger(t[j]) && t[j] >= 0 && t[j] < v, 'Invalid element ' + t[j]);
+            if (j > 0) assert(t[j] > t[j - 1], 'Ticket not strictly sorted ascending');
+          }
+          var key = t.join(',');
+          assert(!seen.has(key), 'Duplicate ticket found: ' + key);
+          seen.add(key);
+        }
+      }
+
+      function bruteForceCoveredQuads(v, tickets) {
+        var covered = 0;
+        var total = 0;
+        for (var a = 0; a < v - 3; a++) {
+          for (var b = a + 1; b < v - 2; b++) {
+            for (var c = b + 1; c < v - 1; c++) {
+              for (var d = c + 1; d < v; d++) {
+                total++;
+                var hit = false;
+                for (var ti = 0; ti < tickets.length; ti++) {
+                  var t = tickets[ti];
+                  var cnt = 0;
+                  for (var ei = 0; ei < t.length; ei++) {
+                    if (t[ei] === a || t[ei] === b || t[ei] === c || t[ei] === d) cnt++;
+                  }
+                  if (cnt === 4) { hit = true; break; }
+                }
+                if (hit) covered++;
+              }
+            }
+          }
+        }
+        return { covered: covered, total: total };
+      }
+
+      function bruteForceCoveredSixes(v, tickets) {
+        var covered = 0;
+        var total = 0;
+        for (var a = 0; a < v - 5; a++) {
+          for (var b = a + 1; b < v - 4; b++) {
+            for (var c = b + 1; c < v - 3; c++) {
+              for (var d = c + 1; d < v - 2; d++) {
+                for (var e = d + 1; e < v - 1; e++) {
+                  for (var f = e + 1; f < v; f++) {
+                    total++;
+                    var hit = false;
+                    for (var ti = 0; ti < tickets.length; ti++) {
+                      var t = tickets[ti];
+                      var cnt = 0;
+                      for (var ei = 0; ei < t.length; ei++) {
+                        var x = t[ei];
+                        if (x === a || x === b || x === c || x === d || x === e || x === f) cnt++;
+                      }
+                      if (cnt >= 4) { hit = true; break; }
+                    }
+                    if (hit) covered++;
+                  }
+                }
+              }
+            }
+          }
+        }
+        return { covered: covered, total: total };
+      }
+
+      function runTest(name, fn) {
+        var t0 = performance.now();
+        try {
+          var detail = fn();
+          var dt = Math.round(performance.now() - t0);
+          tests.push({ name: name, pass: true, detail: detail || 'OK', ms: dt });
+        } catch (err) {
+          var dtErr = Math.round(performance.now() - t0);
+          tests.push({ name: name, pass: false, detail: err.message, ms: dtErr });
+        }
+      }
+
+      // Test 1: Combinadics round-trip bijection for v=10 and v=15
+      runTest('1. Combinadics round-trip bijection (v=10, v=15)', function () {
+        [10, 15].forEach(function (v) {
+          var total = Opt.C[v][4];
+          var expectedIdx = 0;
+          // Colexicographical order matches combinadics C[a][1]+C[b][2]+C[c][3]+C[d][4]
+          for (var d = 3; d < v; d++) {
+            for (var c = 2; c < d; c++) {
+              for (var b = 1; b < c; b++) {
+                for (var a = 0; a < b; a++) {
+                  var idx = Opt.quadIndex(a, b, c, d);
+                  assert(idx === expectedIdx, 'Expected ' + expectedIdx + ', got ' + idx);
+                  var dec = Opt.unrankQuad(idx, v);
+                  assert(dec[0] === a && dec[1] === b && dec[2] === c && dec[3] === d, 'Unrank mismatch');
+                  assert(Opt.quadIdxSorted3Plus1(a, b, c, d) === idx, 'Sorted3Plus1 mismatch (d)');
+                  assert(Opt.quadIdxSorted3Plus1(a, b, d, c) === idx, 'Sorted3Plus1 mismatch (c)');
+                  assert(Opt.quadIdxSorted3Plus1(a, c, d, b) === idx, 'Sorted3Plus1 mismatch (b)');
+                  assert(Opt.quadIdxSorted3Plus1(b, c, d, a) === idx, 'Sorted3Plus1 mismatch (a)');
+                  expectedIdx++;
+                }
+              }
+            }
+          }
+          assert(expectedIdx === total, 'Count mismatch for v=' + v);
+        });
+        return 'All ' + (Opt.C[10][4] + Opt.C[15][4]) + ' 4-tuples verified (round-trip + 3+1)';
+      });
+
+      // Test 2: Baseline 8-number probability
+      runTest('2. Baseline 8-number probability exactness', function () {
+        var ev = Opt.evaluateTickets(8, 6, [[0, 1, 2, 3, 4, 5]], 6);
+        var expected = 95760 / 50063860;
+        var diff = Math.abs(ev.baseline.probQuadra - expected);
+        assert(diff < 1e-12, 'Diff too large: ' + diff);
+        assert(ev.baseline.cost === 168, 'Expected baseline cost 168');
+        return 'prob=' + ev.baseline.probQuadra.toFixed(9) + ', cost=R$168';
+      });
+
+      // Test 3: optimizeMaxQuadra(12, 6, 28)
+      runTest('3. optimizeMaxQuadra(12, 6, 28)', function () {
+        var res = Opt.optimizeMaxQuadra(12, 6, 28, { seed: 42 });
+        validateTickets(res.tickets, 12, 6);
+        assert(res.tickets.length === 28, 'Expected 28 tickets');
+        var ev = Opt.evaluateTickets(12, 6, res.tickets, 6);
+        assert(ev.c4 >= 340, 'Expected c4 >= 340, got ' + ev.c4);
+        assert(ev.ratios.probQuadraRatio > 3.5, 'Expected probQuadraRatio > 3.5, got ' + ev.ratios.probQuadraRatio);
+        return 'c4=' + ev.c4 + '/' + ev.totalQuads + ', ratio=' + ev.ratios.probQuadraRatio.toFixed(2) + 'x';
+      });
+
+      // Test 4: optimizeMaxQuadra(15, 6, 28)
+      runTest('4. optimizeMaxQuadra(15, 6, 28)', function () {
+        var res = Opt.optimizeMaxQuadra(15, 6, 28, { seed: 42 });
+        validateTickets(res.tickets, 15, 6);
+        assert(res.tickets.length === 28, 'Expected 28 tickets');
+        var ev = Opt.evaluateTickets(15, 6, res.tickets, 6);
+        assert(ev.c4 >= 390, 'Expected c4 >= 390, got ' + ev.c4);
+        assert(ev.ratios.probQuadraRatio > 4.0, 'Expected probQuadraRatio > 4.0, got ' + ev.ratios.probQuadraRatio);
+        return 'c4=' + ev.c4 + '/420 slots, ratio=' + ev.ratios.probQuadraRatio.toFixed(2) + 'x';
+      });
+
+      // Test 5: optimizeMaxQuadra(15, 7, 4)
+      runTest('5. optimizeMaxQuadra(15, 7, 4)', function () {
+        var res = Opt.optimizeMaxQuadra(15, 7, 4, { seed: 42 });
+        validateTickets(res.tickets, 15, 7);
+        assert(res.tickets.length === 4, 'Expected 4 tickets');
+        var ev = Opt.evaluateTickets(15, 7, res.tickets, 6);
+        assert(ev.c4 >= 130, 'Expected c4 >= 130, got ' + ev.c4);
+        return 'c4=' + ev.c4 + '/140 slots, ratio=' + ev.ratios.probQuadraRatio.toFixed(2) + 'x';
+      });
+
+      // Test 6: optimizeCover4If4(8, 6)
+      runTest('6. optimizeCover4If4(8, 6) <= 8 games, 100% coverage', function () {
+        var res = Opt.optimizeCover4If4(8, 6, { seed: 42 });
+        validateTickets(res.tickets, 8, 6);
+        assert(res.achievedFullCoverage, 'Did not achieve full coverage');
+        assert(res.tickets.length <= 8, 'Expected <= 8 games, got ' + res.tickets.length);
+        var bf = bruteForceCoveredQuads(8, res.tickets);
+        assert(bf.covered === 70 && bf.total === 70, 'Brute force failed: ' + bf.covered + '/' + bf.total);
+        return res.tickets.length + ' games, brute-force 70/70';
+      });
+
+      // Test 7: optimizeCover4If4(9, 6)
+      runTest('7. optimizeCover4If4(9, 6) 100% coverage', function () {
+        var res = Opt.optimizeCover4If4(9, 6, { seed: 42 });
+        validateTickets(res.tickets, 9, 6);
+        assert(res.achievedFullCoverage, 'Did not achieve full coverage');
+        var bf = bruteForceCoveredQuads(9, res.tickets);
+        assert(bf.covered === 126 && bf.total === 126, 'Brute force failed: ' + bf.covered + '/' + bf.total);
+        return res.tickets.length + ' games, brute-force 126/126';
+      });
+
+      // Test 8: optimizeCover4If6(12, 6)
+      runTest('8. optimizeCover4If6(12, 6) <= 8 games, 100% coverage', function () {
+        var res = Opt.optimizeCover4If6(12, 6, { seed: 42 });
+        validateTickets(res.tickets, 12, 6);
+        assert(res.achievedFullCoverage, 'Did not achieve full coverage');
+        assert(res.tickets.length <= 8, 'Expected <= 8 games, got ' + res.tickets.length);
+        var bf = bruteForceCoveredSixes(12, res.tickets);
+        assert(bf.covered === 924 && bf.total === 924, 'Brute force failed: ' + bf.covered + '/' + bf.total);
+        return res.tickets.length + ' games, brute-force 924/924';
+      });
+
+      // Test 9: Edge cases (v=7 cap, v=25 Monte Carlo, v=35 60-bit masks)
+      runTest('9. Edge cases (v=7 cap, v=25 MC, v=35 60-bit masks)', function () {
+        var r7 = Opt.optimizeMaxQuadra(7, 6, 28);
+        validateTickets(r7.tickets, 7, 6);
+        assert(r7.tickets.length === 7 && r7.cappedToAll, 'v=7 should cap to 7 tickets');
+        var ev7 = Opt.evaluateTickets(7, 6, r7.tickets, 6);
+        assert(ev7.c4 === Opt.C[7][4], 'v=7 should cover 100% of quads');
+
+        var t25 = performance.now();
+        var r25 = Opt.optimizeMaxQuadra(25, 6, 28, { seed: 42 });
+        var ev25 = Opt.evaluateTickets(25, 6, r25.tickets, 6);
+        var dt25 = Math.round(performance.now() - t25);
+        validateTickets(r25.tickets, 25, 6);
+        assert(dt25 < 800, 'v=25 took too long: ' + dt25 + 'ms');
+        assert(ev25.isEstimated56 === true, 'v=25 should use Monte Carlo for 5/6');
+        assert(ev25.p5 >= 0 && ev25.p5 <= 1 && ev25.p6 >= 0 && ev25.p6 <= 1, 'Invalid p5/p6');
+
+        var r35 = Opt.optimizeMaxQuadra(35, 6, 20, { seed: 42 });
+        validateTickets(r35.tickets, 35, 6);
+        assert(r35.tickets.length === 20, 'v=35 expected 20 tickets');
+        var ev35 = Opt.evaluateTickets(35, 6, r35.tickets, 6);
+        assert(ev35.c4 > 250, 'v=35 expected c4 > 250, got ' + ev35.c4);
+
+        return 'v=7: 7 games (100%); v=25: ' + dt25 + 'ms, c4=' + ev25.c4 + '; v=35: 20 games, c4=' + ev35.c4;
+      });
+
+      // Test 10: Dynamic reference bet range (7 to 20 numbers)
+      runTest('10. Dynamic reference bet range (7 to 20 numbers)', function () {
+        var cases = [
+          { m: 7, cost: 42, quads: 35, num: 49350, q4: 3 },
+          { m: 8, cost: 168, quads: 70, num: 95760, q4: 6 },
+          { m: 10, cost: 1260, quads: 210, num: 270060, q4: 15 },
+          { m: 20, cost: 232560, quads: 4845, num: 4438020, q4: 120 }
+        ];
+        var total60 = Opt.C[60][6];
+        cases.forEach(function (c) {
+          var s = Opt.getBaselineStats(c.m, 6);
+          assert(s.n === c.m, 'Expected n=' + c.m);
+          assert(s.cost === c.cost, 'Expected cost=' + c.cost + ', got ' + s.cost);
+          assert(s.quads === c.quads, 'Expected quads=' + c.quads + ', got ' + s.quads);
+          assert(s.quadrasOn4Hits === c.q4, 'Expected q4=' + c.q4 + ', got ' + s.quadrasOn4Hits);
+          assert(Math.abs(s.probQuadra - c.num / total60) < 1e-12, 'Prob mismatch for m=' + c.m);
+        });
+
+        var prevProb = 0;
+        for (var m = 7; m <= 20; m++) {
+          var st = Opt.getBaselineStats(m, 6);
+          assert(st.probQuadra > prevProb, 'Expected monotonic probQuadra at m=' + m);
+          prevProb = st.probQuadra;
+        }
+
+        var threw6 = false;
+        try { Opt.getBaselineStats(6, 6); } catch (e) { threw6 = e instanceof RangeError; }
+        var threw21 = false;
+        try { Opt.getBaselineStats(21, 6); } catch (e) { threw21 = e instanceof RangeError; }
+        assert(threw6 && threw21, 'Expected RangeError for m=6 and m=21');
+
+        var ev10 = Opt.evaluateTickets(12, 6, [[0, 1, 2, 3, 4, 5]], 6, 10);
+        assert(ev10.baseline.n === 10 && ev10.baseline.cost === 1260 && ev10.baseline.quads === 210, 'evaluateTickets baselineN=10 mismatch');
+
+        return '7..20 monotonic, exact stats (m=7,8,10,20) & RangeError checks OK';
+      });
+
+      // Test 11: 60-number universe probabilities, 43.79% revenue pools & Sena simultaneous combos
+      runTest('11. 60-number universe, 43.79% revenue & Sena combos', function () {
+        assert(Opt.UNIVERSE_QUADS === 487635, 'UNIVERSE_QUADS mismatch');
+        assert(Opt.UNIVERSE_QUINAS === 5461512, 'UNIVERSE_QUINAS mismatch');
+        assert(Opt.UNIVERSE_SENAS === 50063860, 'UNIVERSE_SENAS mismatch');
+        assert(Opt.PRIZE_POOL_RATE === 0.4379, 'PRIZE_POOL_RATE expected 0.4379');
+
+        var ev1 = Opt.evaluateTickets(6, 6, [[0, 1, 2, 3, 4, 5]], 6, 8);
+        assert(ev1.c4 === 15, 'Single ticket c4 expected 15');
+        assert(Math.abs(ev1.quadUniverseCoverage - 15 / 487635) < 1e-12, 'Single quadUniverseCoverage mismatch');
+        assert(ev1.distinctQuinas === 6, 'Single ticket distinctQuinas expected 6');
+        assert(Math.abs(ev1.probQuina - 325 / 50063860) < 1e-12, 'Single probQuina mismatch');
+        assert(Math.abs(ev1.probSena - 1 / 50063860) < 1e-12, 'Single probSena mismatch');
+        assert(ev1.avgQuinasOnSena === 0 && ev1.avgQuadrasOnSena === 0, 'Single 6-num ticket combo mismatch');
+
+        var ev7_1 = Opt.evaluateTickets(7, 7, [[0, 1, 2, 3, 4, 5, 6]], 6, 8);
+        assert(ev7_1.avgQuinasOnSena === 6 && ev7_1.avgQuadrasOnSena === 0, 'Single 7-num ticket combo mismatch');
+
+        var ev6_pair = Opt.evaluateTickets(7, 6, [[0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 6]], 6, 8);
+        assert(ev6_pair.avgQuinasOnSena === 1 && ev6_pair.avgQuadrasOnSena === 0, 'Pair sharing 5 nums combo mismatch');
+
+        var b8 = Opt.getBaselineStats(8, 6);
+        assert(Math.abs(b8.quadUniverseCoverage - 70 / 487635) < 1e-12, 'Baseline 8 quadUniverseCoverage mismatch');
+        assert(Math.abs(b8.probQuina - 2940 / 50063860) < 1e-12, 'Baseline 8 probQuina mismatch');
+
+        var r28 = Opt.optimizeMaxQuadra(12, 6, 28, { seed: 42 });
+        var ev28 = Opt.evaluateTickets(12, 6, r28.tickets, 6, 8);
+        var pm = Opt.estimatePrizeMetrics(ev28, 50000000);
+        assert(Math.abs(pm.pools.totalPrizePool - 21895000) < 1e-6, 'totalPrizePool mismatch');
+        assert(Math.abs(pm.pools.senaPool - 8758000) < 1e-6, 'senaPool mismatch');
+        assert(Math.abs(pm.pools.quinaPool - 2189500) < 1e-6, 'quinaPool mismatch');
+        assert(Math.abs(pm.pools.quadraPool - 2189500) < 1e-6, 'quadraPool mismatch');
+        assert(Math.abs(pm.perWinner.sena - 8758000) < 1e-6, 'perWinner.sena mismatch');
+
+        var expQuadra = 0.10 * 0.4379 * 6 * (50063860 / 21465);
+        var expQuina = 0.10 * 0.4379 * 6 * (50063860 / 324);
+        assert(Math.abs(pm.perWinner.quadra - expQuadra) < 1e-6, 'perWinner.quadra mismatch');
+        assert(Math.abs(pm.perWinner.quina - expQuina) < 1e-6, 'perWinner.quina mismatch');
+        assert(Math.abs(pm.generated.evTotal - pm.reference.evTotal) < 1e-9, 'EV invariance failed');
+
+        assert(ev28.avgQuinasOnSena >= 0 && ev28.avgQuadrasOnSena > 0, 'ev28 simultaneous Quadras on Sena should be > 0');
+        assert(pm.generated.senaComboPayout > pm.perWinner.sena, 'senaComboPayout should exceed single Sena');
+        var expRefCombo = pm.perWinner.sena + 12 * pm.perWinner.quina + 15 * pm.perWinner.quadra;
+        assert(Math.abs(pm.reference.senaComboPayout - expRefCombo) < 1e-6, 'ref senaComboPayout mismatch');
+
+        return 'quadra~R$' + pm.perWinner.quadra.toFixed(2) + ', quina~R$' + pm.perWinner.quina.toFixed(2) + ', EV=R$' + pm.generated.evTotal.toFixed(2);
+      });
+
+      // Test 12: Target partial quadra coverage (70%) with minimum repetition
+      runTest('12. Target quadra coverage (70%) with min repetition', function () {
+        var t8 = Opt.optimizeTargetQuadraCoverage(8, 6, 0.70, { seed: 42 });
+        validateTickets(t8.tickets, 8, 6);
+        var ev8 = Opt.evaluateTickets(8, 6, t8.tickets, 6, 8);
+        assert(t8.achievedTarget === true, 'v=8 should achieve 70% target');
+        assert(ev8.c4 >= Math.ceil(70 * 0.70), 'v=8 expected >= 49 quads, got ' + ev8.c4);
+        assert(t8.tickets.length <= 5, 'v=8 expected <= 5 games, got ' + t8.tickets.length);
+        assert(ev8.efficiency >= 0.80, 'v=8 expected efficiency >= 80%, got ' + ev8.efficiency);
+        assert(t8.repeatedQuadSlots === t8.tickets.length * 15 - ev8.c4, 'v=8 repeatedQuadSlots mismatch');
+
+        var t12 = Opt.optimizeTargetQuadraCoverage(12, 6, 0.70, { seed: 42 });
+        validateTickets(t12.tickets, 12, 6);
+        var ev12 = Opt.evaluateTickets(12, 6, t12.tickets, 6, 8);
+        assert(t12.achievedTarget === true, 'v=12 should achieve 70% target');
+        assert(ev12.c4 >= Math.ceil(495 * 0.70), 'v=12 expected >= 347 quads, got ' + ev12.c4);
+        assert(t12.tickets.length <= 28, 'v=12 expected <= 28 games, got ' + t12.tickets.length);
+        assert(ev12.efficiency >= 0.85, 'v=12 expected efficiency >= 85%, got ' + ev12.efficiency);
+
+        var t15 = Opt.optimizeTargetQuadraCoverage(15, 7, 0.70, { seed: 42 });
+        validateTickets(t15.tickets, 15, 7);
+        var ev15 = Opt.evaluateTickets(15, 7, t15.tickets, 6, 8);
+        assert(t15.achievedTarget === true, 'v=15,k=7 should achieve 70% target');
+        assert(ev15.c4 >= Math.ceil(1365 * 0.70), 'v=15,k=7 expected >= 956 quads, got ' + ev15.c4);
+        assert(ev15.efficiency >= 0.80, 'v=15,k=7 expected efficiency >= 80%, got ' + ev15.efficiency);
+
+        return 'v=8: ' + t8.tickets.length + 'g (' + (ev8.p4 * 100).toFixed(1) + '%, eff ' + (ev8.efficiency * 100).toFixed(1) + '%); v=12: ' + t12.tickets.length + 'g (' + (ev12.p4 * 100).toFixed(1) + '%, eff ' + (ev12.efficiency * 100).toFixed(1) + '%); v=15/k=7: ' + t15.tickets.length + 'g';
+      });
+
+      // Test 13: Greedy min-repetition ordering & repetition-based block grouping
+      runTest('13. Min-repetition ordering & repetition-based blocks', function () {
+        var r28 = Opt.optimizeMaxQuadra(12, 6, 28, { seed: 42 });
+        var ev28 = Opt.evaluateTickets(12, 6, r28.tickets, 6, 8);
+        var ord = Opt.orderTicketsByMinRepetition(12, 6, r28.tickets);
+
+        validateTickets(ord.orderedTickets, 12, 6);
+        assert(ord.orderedTickets.length === 28, 'Expected 28 ordered tickets');
+        assert(ord.steps.length === 28, 'Expected 28 steps');
+        assert(ord.steps[0].newQuads === 15 && ord.steps[0].repeatedQuads === 0, 'First ticket must have 15 new, 0 repeated');
+        for (var i = 1; i < ord.steps.length; i++) {
+          assert(ord.steps[i].newQuads <= ord.steps[i - 1].newQuads, 'newQuads not monotonically non-increasing at step ' + i);
+        }
+        assert(ord.steps[27].cumQuads === ev28.c4, 'Cumulative quads mismatch');
+
+        assert(ord.blocks.length >= 2, 'Expected multiple repetition blocks for N=28');
+        assert(ord.blocks[0].repeatedPerGame === 0 && ord.blocks[0].efficiency === 1, 'First block must be 0 repetitions (100% eff)');
+        var sumCount = 0;
+        var sumNew = 0;
+        for (var bi = 0; bi < ord.blocks.length; bi++) {
+          var blk = ord.blocks[bi];
+          sumCount += blk.count;
+          sumNew += blk.newQuads;
+          if (bi > 0) {
+            assert(blk.repeatedPerGame > ord.blocks[bi - 1].repeatedPerGame, 'Block repetition count must strictly increase');
+            assert(blk.efficiency < ord.blocks[bi - 1].efficiency, 'Block efficiency must strictly decrease');
+          }
+          for (var si = blk.startIndex; si <= blk.endIndex; si++) {
+            assert(ord.steps[si].repeatedQuads === blk.repeatedPerGame, 'Step repetition mismatch inside block ' + blk.id);
+          }
+        }
+        assert(sumCount === 28 && sumNew === ev28.c4, 'Block sums mismatch');
+
+        var ord1 = Opt.orderTicketsByMinRepetition(8, 6, [[0, 1, 2, 3, 4, 5]]);
+        assert(ord1.blocks.length === 1 && ord1.blocks[0].repeatedPerGame === 0 && ord1.blocks[0].count === 1, 'N=1 should produce 1 block with 0 rep');
+
+        var summary = ord.blocks.map(function (b) { return b.repeatedPerGame + 'rep:' + b.count + 'g'; }).join(', ');
+        return ord.blocks.length + ' blocks (' + summary + ')';
+      });
+
+      // Test 14: optimizeByMaxRepetitions (0 rep and <= 1 rep blocks, level-by-level)
+      runTest('14. optimizeByMaxRepetitions (0 rep & <= 1 rep)', function () {
+        var r0 = Opt.optimizeByMaxRepetitions(12, 6, 0, { seed: 42 });
+        validateTickets(r0.tickets, 12, 6);
+        var ord0 = Opt.buildOrderingForSequence(12, 6, r0.tickets);
+        var ev0 = Opt.evaluateTickets(12, 6, ord0.orderedTickets, 6, 8);
+        assert(r0.tickets.length >= 8, 'maxRep=0 expected >= 8 games for v=12, got ' + r0.tickets.length);
+        assert(ev0.efficiency === 1, 'maxRep=0 must have 100% efficiency, got ' + ev0.efficiency);
+        assert(ord0.blocks.length === 1 && ord0.blocks[0].repeatedPerGame === 0, 'maxRep=0 must produce 1 block with 0 rep');
+
+        var r1 = Opt.optimizeByMaxRepetitions(12, 6, 1, { seed: 42 });
+        validateTickets(r1.tickets, 12, 6);
+        var ord1 = Opt.buildOrderingForSequence(12, 6, r1.tickets);
+        var ev1 = Opt.evaluateTickets(12, 6, ord1.orderedTickets, 6, 8);
+        assert(r1.tickets.length >= r0.tickets.length, 'maxRep=1 should be >= maxRep=0 (' + r1.tickets.length + ' vs ' + r0.tickets.length + ')');
+        for (var i = 0; i < ord1.steps.length; i++) {
+          assert(ord1.steps[i].repeatedQuads <= 1, 'maxRep=1 step ' + i + ' had ' + ord1.steps[i].repeatedQuads + ' rep');
+        }
+        assert(ev1.efficiency >= 0.93, 'maxRep=1 expected efficiency >= 93%, got ' + ev1.efficiency);
+
+        var r0b = Opt.optimizeByMaxRepetitions(12, 6, 0, { seed: 20261201 });
+        var r1b = Opt.optimizeByMaxRepetitions(12, 6, 1, { seed: 20261201 });
+        var ord1b = Opt.buildOrderingForSequence(12, 6, r1b.tickets);
+        assert(r1b.tickets.length > r0b.tickets.length, 'seed 20261201: maxRep=1 should add 1-rep games');
+        assert(ord1b.blocks.length === 2 && ord1b.blocks[0].repeatedPerGame === 0 && ord1b.blocks[1].repeatedPerGame === 1, 'Expected strictly 0-rep and 1-rep blocks');
+
+        return 'seed42: 0rep=' + r0.tickets.length + 'g; default: 0rep=' + r0b.tickets.length + 'g, <=1rep=' + r1b.tickets.length + 'g';
+      });
+
+      // Test 15: optimizeRefBudgetAll60 + v=60 importance sampling evaluation
+      runTest('15. optimizeRefBudgetAll60 (0 rep across 60 numbers)', function () {
+        var a28 = Opt.optimizeRefBudgetAll60(6, 28, 0, { seed: 42 });
+        validateTickets(a28.tickets, 60, 6);
+        assert(a28.tickets.length === 28, 'Expected 28 games');
+        var ev28 = Opt.evaluateTickets(60, 6, a28.tickets, 6, 8);
+        assert(ev28.c4 === 420 && ev28.efficiency === 1, 'Expected 420 distinct quads (100% eff), got ' + ev28.c4);
+        var upperP4 = (28 * 21790) / 50063860;
+        assert(ev28.probQuadra > upperP4 * 0.92 && ev28.probQuadra <= upperP4, 'v=60 probQuadra out of expected range: ' + ev28.probQuadra);
+        assert(Math.abs(ev28.probQuina - (28 * 325) / 50063860) < 1e-12, 'v=60 exact probQuina mismatch');
+
+        var a4_7 = Opt.optimizeRefBudgetAll60(7, 4, 0, { seed: 42 });
+        validateTickets(a4_7.tickets, 60, 7);
+        var ev4_7 = Opt.evaluateTickets(60, 7, a4_7.tickets, 6, 8);
+        assert(ev4_7.c4 === 140 && ev4_7.efficiency === 1, 'Expected 140 quads for 4x7 games');
+
+        var t210 = performance.now();
+        var a210 = Opt.optimizeRefBudgetAll60(6, 210, 0, { seed: 42 });
+        var dt210 = Math.round(performance.now() - t210);
+        validateTickets(a210.tickets, 60, 6);
+        var ev210 = Opt.evaluateTickets(60, 6, a210.tickets, 6, 10);
+        assert(ev210.c4 === 3150 && ev210.efficiency === 1, 'Expected 3150 quads (0 rep) for 210 games, got ' + ev210.c4);
+        assert(dt210 < 500, '210 games on 60 numbers took too long: ' + dt210 + 'ms');
+
+        return '28x6: 1 em ' + ev28.oddsQuadra + ' (' + ev28.ratios.probQuadraRatio.toFixed(2) + 'x vs 8nº); 210x6: 3150q in ' + dt210 + 'ms';
+      });
+
+      // Test 16: simulateContests paired Monte Carlo simulation
+      runTest('16. simulateContests paired simulation (20k draws)', function () {
+        var r28 = Opt.optimizeMaxQuadra(12, 6, 28, { seed: 42 });
+        var baseNums = [3, 7, 12, 18, 22, 27, 33, 38, 42, 47, 53, 58];
+        var actual28 = r28.tickets.map(function (t) {
+          return t.map(function (idx) { return baseNums[idx]; });
+        });
+        var sim = Opt.simulateContests(actual28, 6, 8, 20000, 6, 50000000, {
+          seed: 42,
+          referenceNumbers: baseNums
+        });
+
+        assert(sim.numContests === 20000, 'Expected 20000 contests');
+        assert(sim.generated.totalSpent === 20000 * 168, 'Generated totalSpent mismatch');
+        assert(sim.reference.totalSpent === 20000 * 168, 'Reference totalSpent mismatch');
+        assert(sim.generated.contestsWithPrize > sim.reference.contestsWithPrize * 3.0, 'Generated should hit >3x more contests (' + sim.generated.contestsWithPrize + ' vs ' + sim.reference.contestsWithPrize + ')');
+        assert(sim.generated.quadrasWon > 0 && sim.reference.quadrasWon > 0, 'Expected quadras won in both');
+        assert(sim.generated.contestsInProfit === sim.generated.contestsWithPrize, 'Every winning contest on 28x6 (R$168) should profit (Quadra ~R$612)');
+        assert(sim.elapsedMs < 350, '20k contests took too long: ' + sim.elapsedMs + 'ms');
+
+        return 'gen: ' + sim.generated.contestsWithPrize + ' wins vs ref: ' + sim.reference.contestsWithPrize + ' wins (' + (sim.generated.contestsWithPrize / sim.reference.contestsWithPrize).toFixed(2) + 'x) in ' + sim.elapsedMs + 'ms';
+      });
+
+      // Test 17: optimizeMaxDispersion (quads, triples, pairs minimization)
+      runTest('17. optimizeMaxDispersion (10 disjoint & 28x6 ceiling)', function () {
+        var d10 = Opt.optimizeMaxDispersion(60, 6, 10, { seed: 42 });
+        validateTickets(d10.tickets, 60, 6);
+        assert(d10.tickets.length === 10, 'Expected 10 tickets');
+        assert(d10.repeatedQuads === 0 && d10.repeatedTriples === 0 && d10.repeatedPairs === 0, '10x6 across 60 must have 0 repeated quads/triples/pairs');
+
+        var d28 = Opt.optimizeMaxDispersion(60, 6, 28, { seed: 42 });
+        validateTickets(d28.tickets, 60, 6);
+        assert(d28.tickets.length === 28, 'Expected 28 tickets');
+        assert(d28.repeatedQuads === 0 && d28.repeatedTriples === 0, '28x6 expected 0 rep quads & triples, got q=' + d28.repeatedQuads + ', t=' + d28.repeatedTriples);
+        assert(d28.repeatedPairs <= 5, '28x6 expected <= 5 repeated pairs, got ' + d28.repeatedPairs);
+        var ev28 = Opt.evaluateTickets(60, 6, d28.tickets, 6, 8);
+        var ceiling = (28 * 21790) / 50063860;
+        assert(ev28.probQuadra >= ceiling * 0.985, 'Expected probQuadra within 1.5% of theoretical ceiling');
+
+        return '10x6: 0/0/0 rep; 28x6: 0q/' + d28.repeatedTriples + 't/' + d28.repeatedPairs + 'p rep (1 em ' + ev28.oddsQuadra + ')';
+      });
+
+      // Test 18: optimizeFixedAnchors (1..3 fixed numbers + conditional boost)
+      runTest('18. optimizeFixedAnchors (2 fixed anchors + conditional boost)', function () {
+        var rF = Opt.optimizeFixedAnchors(12, 6, [0, 1], 15, { seed: 42 });
+        validateTickets(rF.tickets, 12, 6);
+        assert(rF.tickets.length === 15, 'Expected 15 tickets');
+        for (var i = 0; i < rF.tickets.length; i++) {
+          assert(rF.tickets[i].indexOf(0) !== -1 && rF.tickets[i].indexOf(1) !== -1, 'Ticket ' + i + ' missing fixed anchors');
+        }
+        var evF = Opt.evaluateTickets(12, 6, rF.tickets, 6, 8);
+        assert(rF.conditionalProbGivenFixed > evF.probQuadra * 5, 'Conditional prob given 2 fixed should be >5x unconditional');
+
+        return '15g with 2 fixed; cond prob=' + (rF.conditionalProbGivenFixed * 100).toFixed(1) + '% (1 em ' + rF.conditionalOddsGivenFixed + ')';
+      });
+
+      // Test 19: Anti-Rateio popularity penalty & filtering
+      runTest('19. Anti-Rateio scoring & low-popularity generation', function () {
+        var pBad = Opt.popularityPenalty([1, 2, 3, 4, 5, 6]);
+        var pGood = Opt.popularityPenalty([4, 17, 29, 38, 47, 56]);
+        assert(pBad > 8 && pGood === 0, 'Expected bad penalty > 8 (' + pBad + ') and good === 0 (' + pGood + ')');
+
+        var dAR = Opt.optimizeMaxDispersion(60, 6, 28, { seed: 42, antiRateio: true });
+        validateTickets(dAR.tickets, 60, 6);
+        assert(dAR.repeatedQuads === 0, 'Anti-Rateio must not sacrifice 0 repeated quads');
+        var actualAR = dAR.tickets.map(function (t) { return t.map(function (x) { return x + 1; }); });
+        var arStats = Opt.evaluateAntiRateio(actualAR);
+        assert(arStats.birthdayOnlyCount === 0, 'Expected 0 birthday-only tickets, got ' + arStats.birthdayOnlyCount);
+        assert(arStats.cleanPct >= 0.85, 'Expected cleanPct >= 85%, got ' + arStats.cleanPct);
+
+        return 'clean=' + (arStats.cleanPct * 100).toFixed(1) + '%, >31=' + (arStats.highNumPct * 100).toFixed(1) + '%, bdayOnly=0';
+      });
+
+      var passed = tests.filter(function (t) { return t.pass; }).length;
+      var failed = tests.length - passed;
+      document.title = failed === 0 ? 'PASS (' + passed + '/' + tests.length + ')' : 'FAIL (' + failed + ' failed)';
+
+      var summaryEl = document.getElementById('summary');
+      summaryEl.className = failed === 0 ? 'pass' : 'fail';
+      summaryEl.textContent = failed === 0
+        ? 'PASS (' + passed + '/' + tests.length + ' tests passed)'
+        : 'FAIL (' + failed + ' of ' + tests.length + ' tests failed)';
+
+      var rows = tests.map(function (t) {
+        return '<tr>' +
+          '<td>' + t.name + '</td>' +
+          '<td class="' + (t.pass ? 'status-pass' : 'status-fail') + '">' + (t.pass ? 'PASS' : 'FAIL') + '</td>' +
+          '<td>' + t.ms + ' ms</td>' +
+          '<td>' + t.detail + '</td>' +
+          '</tr>';
+      }).join('');
+
+      document.getElementById('results').innerHTML =
+        '<table><thead><tr><th>Test</th><th>Status</th><th>Time</th><th>Details</th></tr></thead><tbody>' +
+        rows +
+        '</tbody></table>';
+    })();
+  </script>
+</body>
+</html>
